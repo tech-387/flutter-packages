@@ -30,25 +30,25 @@ reviewed by someone else.
   - @elliette
 
 `file_selector`:
-  - **Cross-platform**: @loic-sharma
+  - **Cross-platform**: @loic-sharma, @bparrishMines
   - **Android**: @mboetger
-  - **iOS**: @okorohelijah, @vashworth
+  - **iOS**: @louisehsu, @cbracken
   - **Linux**: @robert-ancell
-  - **macOS**: @okorohelijah, @vashworth
+  - **macOS**: @cbracken, @louisehsu
   - **Web**: @mdebbar
   - **Windows**: @flutter/windows-reviewers
 
 `flutter_lints`:
-  - @loic-sharma
+  - @loic-sharma, @bparrishMines
 
 `flutter_plugin_android_lifecycle`:
-  - @reidbaker
+  - @camsim99
 
 `flutter_svg, flutter_svg_test`:
   - @domesticmouse
 
 `flutter_template_images`:
-  - @loic-sharma
+  - @loic-sharma, @bkonyi
 
 `go_router / go_router_builder`:
   - @Piinks
@@ -64,22 +64,22 @@ reviewed by someone else.
 
 `google_maps_flutter`:
   - **Cross-platform**: @tarrinneal, @bparrishMines
-  - **Android**: @reidbaker
-  - **iOS**: @vashworth, @LongCatIsLooong
+  - **Android**: @gmackall
+  - **iOS**: @LongCatIsLooong, @cbracken
   - **Web**: @mdebbar
 
 `google_sign_in`:
   - **Cross-platform**: @elliette
-  - **Android**: @reidbaker
-  - **iOS**: @LongCatIsLooong, @okorohelijah
+  - **Android**: @mboetger
+  - **iOS**: @LongCatIsLooong, @hellohuanlin
   - **Web**: @mdebbar
 
 `image_picker`:
   - **Cross-platform**: @tarrinneal
   - **Android**: @gmackall
-  - **iOS**: @okorohelijah, @vashworth
+  - **iOS**: @hellohuanlin, @louisehsu
   - **Linux**: @robert-ancell
-  - **macOS**: @okorohelijah, @vashworth
+  - **macOS**: @cbracken, @louisehsu
   - **Web**: @mdebbar
   - **Windows**: @flutter/windows-reviewers
 
@@ -89,12 +89,12 @@ reviewed by someone else.
 `in_app_purchase`:
   - **Cross-platform**: @pjkammer
   - **Android**: @gmackall
-  - **iOS**: @louisehsu, @LongCatIsLooong
+  - **iOS**: @louisehsu, @cbracken
 
 `local_auth`:
-  - **Cross-platform**: @loic-sharma
+  - **Cross-platform**: @loic-sharma, @qunccccccc
   - **Android**: @mboetger
-  - **iOS/macOS**: @louisehsu, @okorohelijah
+  - **iOS/macOS**: @louisehsu, @cbracken
   - **Windows**: @flutter/windows-reviewers
 
 `material_ui`:
@@ -104,7 +104,7 @@ reviewed by someone else.
   - @bkonyi
 
 `multicast_dns`:
-  - @vashworth
+  - @Piinks
 
 `mustache_template`:
   - @bkonyi, @parlough
@@ -115,7 +115,7 @@ reviewed by someone else.
 `path_provider`:
   - **Cross-platform**: @pjkammer
   - **Android**: @camsim99
-  - **iOS/macOS**: @LongCatIsLooong, @vashworth
+  - **iOS/macOS**: @cbracken, @hellohuanlin
   - **Linux**: @robert-ancell
   - **Windows**: @flutter/windows-reviewers
 
@@ -133,7 +133,7 @@ reviewed by someone else.
 `quick_actions`:
   - **Cross-platform**: @Piinks
   - **Android**: @jesswrd
-  - **iOS**: @louisehsu, @LongCatIsLooong
+  - **iOS**: @hellohuanlin, @louisehsu
 
 `rfw`:
   - @Hixie
@@ -156,9 +156,9 @@ reviewed by someone else.
 `url_launcher`:
   - **Cross-platform**: @qunccccccc
   - **Android**: @gmackall
-  - **iOS**: @vashworth, @LongCatIsLooong
+  - **iOS**: @hellohuanlin, @LongCatIsLooong
   - **Linux**: @robert-ancell
-  - **macOS**: @vashworth, @LongCatIsLooong
+  - **macOS**: @cbracken, @LongCatIsLooong
   - **Windows**: @flutter/windows-reviewers
   - **Web**: @mdebbar
 
@@ -168,7 +168,7 @@ reviewed by someone else.
 `video_player`:
   - **Cross-platform**: @tarrinneal
   - **Android**: @mboetger
-  - **iOS/macOS**: @hellohuanlin, @louisehsu
+  - **iOS/macOS**: @LongCatIsLooong, @hellohuanlin
   - **Web**: @mdebbar
 
 `web_benchmarks`:
@@ -177,7 +177,7 @@ reviewed by someone else.
 `webview_flutter`:
   - **Cross-platform**: @bparrishMines
   - **Android**: @bparrishMines
-  - **iOS/macOS**: @bparrishMines, @LongCatIsLooong, @hellohuanlin
+  - **iOS/macOS**: @bparrishMines, @cbracken, @LongCatIsLooong
   - **Web**: @mdebbar
 
 `xdg_directories`:

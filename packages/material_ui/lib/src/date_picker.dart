@@ -123,6 +123,10 @@ const double _fontSizeToScale = 14.0;
 /// this can be used to only allow weekdays for selection. If provided, it must
 /// return true for [initialDate].
 ///
+/// The [dayBuilder] and [weekdayBuilder] can be used to customize the days and
+/// weekday headers in the calendar's day grid. They are only used when the
+/// picker is displaying the day selection interface.
+///
 /// {@macro material_ui.calendar_date_picker.calendarDelegate}
 ///
 /// Use a custom [CalendarDelegate.keyboardInputFormatters] to customize
@@ -251,33 +255,39 @@ Future<DateTime?> showDatePicker({
   ValueChanged<DatePickerEntryMode>? onDatePickerModeChange,
   Icon? switchToInputEntryModeIcon,
   Icon? switchToCalendarEntryModeIcon,
+  CalendarDatePickerDayBuilder? dayBuilder,
+  CalendarDatePickerWeekdayBuilder? weekdayBuilder,
   CalendarDelegate<DateTime> calendarDelegate = const GregorianCalendarDelegate(),
 }) async {
-  initialDate = initialDate == null ? null : calendarDelegate.dateOnly(initialDate);
-  firstDate = calendarDelegate.dateOnly(firstDate);
-  lastDate = calendarDelegate.dateOnly(lastDate);
+  final DateTime? effectiveInitialDate = initialDate == null
+      ? null
+      : calendarDelegate.dateOnly(initialDate);
+  final DateTime effectiveFirstDate = calendarDelegate.dateOnly(firstDate);
+  final DateTime effectiveLastDate = calendarDelegate.dateOnly(lastDate);
   assert(
-    !lastDate.isBefore(firstDate),
-    'lastDate $lastDate must be on or after firstDate $firstDate.',
+    !effectiveLastDate.isBefore(effectiveFirstDate),
+    'lastDate $effectiveLastDate must be on or after firstDate $effectiveFirstDate.',
   );
   assert(
-    initialDate == null || !initialDate.isBefore(firstDate),
-    'initialDate $initialDate must be on or after firstDate $firstDate.',
+    effectiveInitialDate == null || !effectiveInitialDate.isBefore(effectiveFirstDate),
+    'initialDate $effectiveInitialDate must be on or after firstDate $effectiveFirstDate.',
   );
   assert(
-    initialDate == null || !initialDate.isAfter(lastDate),
-    'initialDate $initialDate must be on or before lastDate $lastDate.',
+    effectiveInitialDate == null || !effectiveInitialDate.isAfter(effectiveLastDate),
+    'initialDate $effectiveInitialDate must be on or before lastDate $effectiveLastDate.',
   );
   assert(
-    selectableDayPredicate == null || initialDate == null || selectableDayPredicate(initialDate),
-    'Provided initialDate $initialDate must satisfy provided selectableDayPredicate.',
+    selectableDayPredicate == null ||
+        effectiveInitialDate == null ||
+        selectableDayPredicate(effectiveInitialDate),
+    'Provided initialDate $effectiveInitialDate must satisfy provided selectableDayPredicate.',
   );
   assert(debugCheckHasMaterialLocalizations(context));
 
   Widget dialog = DatePickerDialog(
-    initialDate: initialDate,
-    firstDate: firstDate,
-    lastDate: lastDate,
+    initialDate: effectiveInitialDate,
+    firstDate: effectiveFirstDate,
+    lastDate: effectiveLastDate,
     currentDate: currentDate,
     initialEntryMode: initialEntryMode,
     selectableDayPredicate: selectableDayPredicate,
@@ -293,6 +303,8 @@ Future<DateTime?> showDatePicker({
     onDatePickerModeChange: onDatePickerModeChange,
     switchToInputEntryModeIcon: switchToInputEntryModeIcon,
     switchToCalendarEntryModeIcon: switchToCalendarEntryModeIcon,
+    dayBuilder: dayBuilder,
+    weekdayBuilder: weekdayBuilder,
     calendarDelegate: calendarDelegate,
   );
 
@@ -360,6 +372,8 @@ class DatePickerDialog extends StatefulWidget {
     this.switchToInputEntryModeIcon,
     this.switchToCalendarEntryModeIcon,
     this.insetPadding = const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
+    this.dayBuilder,
+    this.weekdayBuilder,
     this.calendarDelegate = const GregorianCalendarDelegate(),
   }) : initialDate = initialDate == null ? null : calendarDelegate.dateOnly(initialDate),
        firstDate = calendarDelegate.dateOnly(firstDate),
@@ -485,6 +499,18 @@ class DatePickerDialog extends StatefulWidget {
   ///
   /// Defaults to `EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0)`.
   final EdgeInsets insetPadding;
+
+  /// An optional builder for the individual days in the calendar's day grid.
+  ///
+  /// The builder is only used when the picker is displaying the day selection
+  /// interface.
+  final CalendarDatePickerDayBuilder? dayBuilder;
+
+  /// An optional builder for the weekday headers in the calendar's day grid.
+  ///
+  /// The builder is only used when the picker is displaying the day selection
+  /// interface.
+  final CalendarDatePickerWeekdayBuilder? weekdayBuilder;
 
   /// {@macro material_ui.calendar_date_picker.calendarDelegate}
   final CalendarDelegate<DateTime> calendarDelegate;
@@ -668,6 +694,8 @@ class _DatePickerDialogState extends State<DatePickerDialog> with RestorationMix
         onDateChanged: _handleDateChanged,
         selectableDayPredicate: widget.selectableDayPredicate,
         initialCalendarMode: widget.initialCalendarMode,
+        dayBuilder: widget.dayBuilder,
+        weekdayBuilder: widget.weekdayBuilder,
       );
     }
 
@@ -1233,53 +1261,64 @@ Future<DateTimeRange?> showDateRangePicker({
   SelectableDayForRangePredicate? selectableDayPredicate,
   CalendarDelegate<DateTime> calendarDelegate = const GregorianCalendarDelegate(),
 }) async {
-  initialDateRange = initialDateRange == null ? null : calendarDelegate.datesOnly(initialDateRange);
-  firstDate = calendarDelegate.dateOnly(firstDate);
-  lastDate = calendarDelegate.dateOnly(lastDate);
+  final DateTimeRange? effectiveInitialDateRange = initialDateRange == null
+      ? null
+      : calendarDelegate.datesOnly(initialDateRange);
+  final DateTime effectiveFirstDate = calendarDelegate.dateOnly(firstDate);
+  final DateTime effectiveLastDate = calendarDelegate.dateOnly(lastDate);
   assert(
-    !lastDate.isBefore(firstDate),
-    'lastDate $lastDate must be on or after firstDate $firstDate.',
+    !effectiveLastDate.isBefore(effectiveFirstDate),
+    'lastDate $effectiveLastDate must be on or after firstDate $effectiveFirstDate.',
   );
   assert(
-    initialDateRange == null || !initialDateRange.start.isBefore(firstDate),
-    "initialDateRange's start date must be on or after firstDate $firstDate.",
+    effectiveInitialDateRange == null ||
+        !effectiveInitialDateRange.start.isBefore(effectiveFirstDate),
+    "initialDateRange's start date must be on or after firstDate $effectiveFirstDate.",
   );
   assert(
-    initialDateRange == null || !initialDateRange.end.isBefore(firstDate),
-    "initialDateRange's end date must be on or after firstDate $firstDate.",
+    effectiveInitialDateRange == null ||
+        !effectiveInitialDateRange.end.isBefore(effectiveFirstDate),
+    "initialDateRange's end date must be on or after firstDate $effectiveFirstDate.",
   );
   assert(
-    initialDateRange == null || !initialDateRange.start.isAfter(lastDate),
-    "initialDateRange's start date must be on or before lastDate $lastDate.",
+    effectiveInitialDateRange == null ||
+        !effectiveInitialDateRange.start.isAfter(effectiveLastDate),
+    "initialDateRange's start date must be on or before lastDate $effectiveLastDate.",
   );
   assert(
-    initialDateRange == null || !initialDateRange.end.isAfter(lastDate),
-    "initialDateRange's end date must be on or before lastDate $lastDate.",
+    effectiveInitialDateRange == null || !effectiveInitialDateRange.end.isAfter(effectiveLastDate),
+    "initialDateRange's end date must be on or before lastDate $effectiveLastDate.",
   );
   assert(
-    initialDateRange == null ||
+    effectiveInitialDateRange == null ||
         selectableDayPredicate == null ||
         selectableDayPredicate(
-          initialDateRange.start,
-          initialDateRange.start,
-          initialDateRange.end,
+          effectiveInitialDateRange.start,
+          effectiveInitialDateRange.start,
+          effectiveInitialDateRange.end,
         ),
     "initialDateRange's start date must be selectable.",
   );
   assert(
-    initialDateRange == null ||
+    effectiveInitialDateRange == null ||
         selectableDayPredicate == null ||
-        selectableDayPredicate(initialDateRange.end, initialDateRange.start, initialDateRange.end),
+        selectableDayPredicate(
+          effectiveInitialDateRange.end,
+          effectiveInitialDateRange.start,
+          effectiveInitialDateRange.end,
+        ),
     "initialDateRange's end date must be selectable.",
   );
-  currentDate = calendarDelegate.dateOnly(currentDate ?? calendarDelegate.now());
+  final DateTime effectiveCurrentDate = calendarDelegate.dateOnly(
+    currentDate ?? calendarDelegate.now(),
+  );
   assert(debugCheckHasMaterialLocalizations(context));
 
   Widget dialog = DateRangePickerDialog(
-    initialDateRange: initialDateRange,
-    firstDate: firstDate,
-    lastDate: lastDate,
-    currentDate: currentDate,
+    initialDateRange: effectiveInitialDateRange,
+    firstDate: effectiveFirstDate,
+    lastDate: effectiveLastDate,
+    currentDate: effectiveCurrentDate,
     selectableDayPredicate: selectableDayPredicate,
     initialEntryMode: initialEntryMode,
     helpText: helpText,
@@ -2302,15 +2341,16 @@ class _CalendarKeyboardNavigatorState extends State<_CalendarKeyboardNavigator> 
   };
 
   int _dayDirectionOffset(TraversalDirection traversalDirection, TextDirection textDirection) {
+    var effectiveTraversalDirection = traversalDirection;
     // Swap left and right if the text direction if RTL
     if (textDirection == TextDirection.rtl) {
       if (traversalDirection == TraversalDirection.left) {
-        traversalDirection = TraversalDirection.right;
+        effectiveTraversalDirection = TraversalDirection.right;
       } else if (traversalDirection == TraversalDirection.right) {
-        traversalDirection = TraversalDirection.left;
+        effectiveTraversalDirection = TraversalDirection.left;
       }
     }
-    return _directionOffset[traversalDirection]!;
+    return _directionOffset[effectiveTraversalDirection]!;
   }
 
   DateTime? _nextDateInDirection(DateTime date, TraversalDirection direction) {

@@ -14,6 +14,8 @@
 /// @docImport 'scaffold.dart';
 library;
 
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/widgets.dart';
@@ -26,6 +28,8 @@ import 'list_tile_theme.dart';
 import 'material.dart';
 import 'material_localizations.dart';
 import 'theme.dart';
+
+part 'generated/drawer_defaults_m3.g.dart';
 
 // Examples can assume:
 // late BuildContext context;
@@ -242,7 +246,9 @@ class Drawer extends StatelessWidget {
   /// announce screen transitions when the drawer is opened and closed.
   ///
   /// If this label is not provided, it will default to
-  /// [MaterialLocalizations.drawerLabel].
+  /// [MaterialLocalizations.drawerLabel], except on native iOS and macOS,
+  /// which do not announce a drawer label. On the web the label is always
+  /// applied, because it is also the drawer's accessible name.
   ///
   /// See also:
   ///
@@ -262,13 +268,18 @@ class Drawer extends StatelessWidget {
   Widget build(BuildContext context) {
     assert(debugCheckHasMaterialLocalizations(context));
     final DrawerThemeData drawerTheme = DrawerTheme.of(context);
-    final String? label = switch (defaultTargetPlatform) {
-      TargetPlatform.iOS || TargetPlatform.macOS => semanticLabel,
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.linux ||
-      TargetPlatform.windows => semanticLabel ?? MaterialLocalizations.of(context).drawerLabel,
-    };
+    // On the web the label is also the drawer's accessible name, which a
+    // modal drawer exposed as a dialog needs, so apply it whatever the OS.
+    final String? label = kIsWeb
+        ? semanticLabel ?? MaterialLocalizations.of(context).drawerLabel
+        : switch (defaultTargetPlatform) {
+            TargetPlatform.iOS || TargetPlatform.macOS => semanticLabel,
+            TargetPlatform.android ||
+            TargetPlatform.fuchsia ||
+            TargetPlatform.linux ||
+            TargetPlatform.windows =>
+              semanticLabel ?? MaterialLocalizations.of(context).drawerLabel,
+          };
     final bool useMaterial3 = Theme.of(context).useMaterial3;
     final isDrawerStart = DrawerController.maybeOf(context)?.alignment != DrawerAlignment.end;
     final DrawerThemeData defaults = useMaterial3
@@ -283,6 +294,9 @@ class Drawer extends StatelessWidget {
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
+      // A drawer shown by a DrawerController is modal, so expose it as a
+      // dialog rather than a plain named route.
+      role: DrawerController.maybeOf(context) != null ? SemanticsRole.dialog : null,
       label: label,
       child: ConstrainedBox(
         constraints: BoxConstraints.expand(width: width ?? drawerTheme.width ?? _kWidth),
@@ -398,7 +412,8 @@ class DrawerController extends StatefulWidget {
   /// a drawer is open.
   ///
   /// If this is null, then [DrawerThemeData.scrimColor] is used. If that
-  /// is also null, then it defaults to [Colors.black54].
+  /// is also null, then [ColorScheme.scrim] at 32% opacity is used in
+  /// Material 3, and [Colors.black54] in Material 2.
   final Color? scrimColor;
 
   /// Determines if the [Drawer] can be opened with a drag gesture.
@@ -734,7 +749,11 @@ class DrawerControllerState extends State<DrawerController> with SingleTickerPro
       };
 
       final Color scrimColor =
-          widget.scrimColor ?? DrawerTheme.of(context).scrimColor ?? Colors.black54;
+          widget.scrimColor ??
+          DrawerTheme.of(context).scrimColor ??
+          (Theme.of(context).useMaterial3
+              ? _DrawerDefaultsM3(context).scrimColor!
+              : Colors.black54);
       final Color effectiveScrimColor = scrimColor.withValues(
         alpha: scrimColor.a * _controller.value,
       );
@@ -809,52 +828,3 @@ class _DrawerDefaultsM2 extends DrawerThemeData {
   @override
   Color? get shadowColor => Theme.of(context).shadowColor;
 }
-
-// BEGIN GENERATED TOKEN PROPERTIES - Drawer
-
-// Do not edit by hand. The code between the "BEGIN GENERATED" and
-// "END GENERATED" comments are generated from data in the Material
-// Design token database by the script:
-//   dev/tools/gen_defaults/bin/gen_defaults.dart.
-
-// dart format off
-class _DrawerDefaultsM3 extends DrawerThemeData {
-  _DrawerDefaultsM3(this.context)
-      : super(
-          elevation: 1.0,
-          clipBehavior: Clip.hardEdge,
-        );
-
-  final BuildContext context;
-  late final TextDirection direction = Directionality.of(context);
-
-  @override
-  Color? get backgroundColor => Theme.of(context).colorScheme.surfaceContainerLow;
-
-  @override
-  Color? get surfaceTintColor => Colors.transparent;
-
-  @override
-  Color? get shadowColor => Colors.transparent;
-
-  // There isn't currently a token for this value, but it is shown in the spec,
-  // so hard coding here for now.
-  @override
-  ShapeBorder? get shape => RoundedRectangleBorder(
-    borderRadius: const BorderRadiusDirectional.horizontal(
-      end: Radius.circular(16.0),
-    ).resolve(direction),
-  );
-
-  // There isn't currently a token for this value, but it is shown in the spec,
-  // so hard coding here for now.
-  @override
-  ShapeBorder? get endShape => RoundedRectangleBorder(
-    borderRadius: const BorderRadiusDirectional.horizontal(
-      start: Radius.circular(16.0),
-    ).resolve(direction),
-  );
-}
-// dart format on
-
-// END GENERATED TOKEN PROPERTIES - Drawer

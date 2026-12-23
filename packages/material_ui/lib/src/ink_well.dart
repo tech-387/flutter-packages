@@ -287,10 +287,36 @@ typedef _CheckContext = bool Function(BuildContext context);
 /// [Material] itself, below the ink.
 ///
 /// If this is not possible for some reason, e.g. because you are using an
-/// opaque [CustomPaint] widget, alternatively consider using a second
-/// [Material] above the opaque widget but below the [InkResponse] (as an
-/// ancestor to the ink response). The [MaterialType.transparency] material
-/// kind can be used for this purpose.
+/// opaque [CustomPaint] widget, alternatively consider using a second,
+/// transparent [Material] (see [MaterialType.transparency]) that paints on top
+/// of the opaque widget, and make the [InkResponse] a descendant of that
+/// [Material] in the widget tree. The ink effects are then painted on the
+/// second [Material], over the opaque widget.
+///
+/// For the second [Material] to paint on top of the opaque widget, it must
+/// either be a descendant of the opaque widget (for example, the child of a
+/// [DecoratedBox], or of a [CustomPaint] that only uses
+/// [CustomPaint.painter]), or come after the opaque widget in a [Stack]. A
+/// [Stack] also works for opaque widgets that don't take a child:
+///
+/// ```dart
+/// Stack(
+///   children: <Widget>[
+///     const MyOpaqueGraphic(),
+///     Positioned.fill(
+///       child: Material(
+///         type: MaterialType.transparency,
+///         child: InkResponse(onTap: () { /* ... */ }),
+///       ),
+///     ),
+///   ],
+/// )
+/// ```
+///
+/// Wrapping both the opaque widget and the [InkResponse] in the same
+/// [Material], as in `Material(child: InkResponse(child: MyOpaqueGraphic()))`,
+/// doesn't help, because a [Material] paints its ink effects before it paints
+/// its descendants.
 ///
 /// See also:
 ///
@@ -315,6 +341,9 @@ class InkResponse extends StatelessWidget {
     this.onSecondaryTapUp,
     this.onSecondaryTapDown,
     this.onSecondaryTapCancel,
+    this.onTertiaryTapUp,
+    this.onTertiaryTapDown,
+    this.onTertiaryTapCancel,
     this.onHighlightChanged,
     this.onHover,
     this.mouseCursor,
@@ -409,6 +438,35 @@ class InkResponse extends StatelessWidget {
   ///
   ///  * [kSecondaryButton], the button this callback responds to.
   final GestureTapCallback? onSecondaryTapCancel;
+
+  /// Called when the user taps down on this part of the material with a
+  /// tertiary button.
+  ///
+  /// A common use case for the tertiary button is opening a link in a new tab
+  /// or window with a middle click of a mouse.
+  ///
+  /// See also:
+  ///
+  ///  * [kTertiaryButton], the button this callback responds to.
+  final GestureTapDownCallback? onTertiaryTapDown;
+
+  /// Called when the user releases a tertiary button tap that was started on
+  /// this part of the material.
+  ///
+  /// See also:
+  ///
+  ///  * [onTertiaryTapDown], which is called when the tertiary button tap
+  ///    starts.
+  ///  * [kTertiaryButton], the button this callback responds to.
+  final GestureTapUpCallback? onTertiaryTapUp;
+
+  /// Called when the user cancels a tertiary button tap that was started on
+  /// this part of the material.
+  ///
+  /// See also:
+  ///
+  ///  * [kTertiaryButton], the button this callback responds to.
+  final GestureTapCancelCallback? onTertiaryTapCancel;
 
   /// Called when this part of the material either becomes highlighted or stops
   /// being highlighted.
@@ -654,7 +712,7 @@ class InkResponse extends StatelessWidget {
   /// {@endtemplate}
   final MaterialStatesController? statesController;
 
-  /// The duration of the animation that animates the hover effect.
+  /// The duration of the animation that animates the hover and focus effects.
   ///
   /// The default is 50ms.
   final Duration? hoverDuration;
@@ -674,6 +732,9 @@ class InkResponse extends StatelessWidget {
       onSecondaryTapUp: onSecondaryTapUp,
       onSecondaryTapDown: onSecondaryTapDown,
       onSecondaryTapCancel: onSecondaryTapCancel,
+      onTertiaryTapUp: onTertiaryTapUp,
+      onTertiaryTapDown: onTertiaryTapDown,
+      onTertiaryTapCancel: onTertiaryTapCancel,
       onHighlightChanged: onHighlightChanged,
       onHover: onHover,
       mouseCursor: mouseCursor,
@@ -732,6 +793,9 @@ class _InkResponseStateWidget extends StatefulWidget {
     this.onSecondaryTapUp,
     this.onSecondaryTapDown,
     this.onSecondaryTapCancel,
+    this.onTertiaryTapUp,
+    this.onTertiaryTapDown,
+    this.onTertiaryTapCancel,
     this.onHighlightChanged,
     this.onHover,
     this.mouseCursor,
@@ -771,6 +835,9 @@ class _InkResponseStateWidget extends StatefulWidget {
   final GestureTapUpCallback? onSecondaryTapUp;
   final GestureTapDownCallback? onSecondaryTapDown;
   final GestureTapCallback? onSecondaryTapCancel;
+  final GestureTapUpCallback? onTertiaryTapUp;
+  final GestureTapDownCallback? onTertiaryTapDown;
+  final GestureTapCancelCallback? onTertiaryTapCancel;
   final ValueChanged<bool>? onHighlightChanged;
   final ValueChanged<bool>? onHover;
   final MouseCursor? mouseCursor;
@@ -815,6 +882,9 @@ class _InkResponseStateWidget extends StatefulWidget {
       if (onSecondaryTapUp != null) 'secondary tap up',
       if (onSecondaryTapDown != null) 'secondary tap down',
       if (onSecondaryTapCancel != null) 'secondary tap cancel',
+      if (onTertiaryTapUp != null) 'tertiary tap up',
+      if (onTertiaryTapDown != null) 'tertiary tap down',
+      if (onTertiaryTapCancel != null) 'tertiary tap cancel',
     ];
     properties.add(IterableProperty<String>('gestures', gestures, ifEmpty: '<none>'));
     properties.add(DiagnosticsProperty<MouseCursor>('mouseCursor', mouseCursor));
@@ -1183,6 +1253,25 @@ class _InkResponseState extends State<_InkResponseStateWidget>
     widget.onSecondaryTapUp?.call(details);
   }
 
+  void handleTertiaryTapDown(TapDownDetails details) {
+    handleAnyTapDown(details);
+    widget.onTertiaryTapDown?.call(details);
+  }
+
+  void handleTertiaryTapUp(TapUpDetails details) {
+    _currentSplash?.confirm();
+    _currentSplash = null;
+    updateHighlight(_HighlightType.pressed, value: false);
+    widget.onTertiaryTapUp?.call(details);
+  }
+
+  void handleTertiaryTapCancel() {
+    _currentSplash?.cancel();
+    _currentSplash = null;
+    widget.onTertiaryTapCancel?.call();
+    updateHighlight(_HighlightType.pressed, value: false);
+  }
+
   void _startNewSplash({TapDownDetails? details, BuildContext? context}) {
     assert(details != null || context != null);
 
@@ -1284,7 +1373,9 @@ class _InkResponseState extends State<_InkResponseStateWidget>
   }
 
   bool isWidgetEnabled(_InkResponseStateWidget widget) {
-    return _primaryButtonEnabled(widget) || _secondaryButtonEnabled(widget);
+    return _primaryButtonEnabled(widget) ||
+        _secondaryButtonEnabled(widget) ||
+        _tertiaryButtonEnabled(widget);
   }
 
   bool _primaryButtonEnabled(_InkResponseStateWidget widget) {
@@ -1302,9 +1393,14 @@ class _InkResponseState extends State<_InkResponseStateWidget>
         widget.onSecondaryTapDown != null;
   }
 
+  bool _tertiaryButtonEnabled(_InkResponseStateWidget widget) {
+    return widget.onTertiaryTapUp != null || widget.onTertiaryTapDown != null;
+  }
+
   bool get enabled => isWidgetEnabled(widget);
   bool get _primaryEnabled => _primaryButtonEnabled(widget);
   bool get _secondaryEnabled => _secondaryButtonEnabled(widget);
+  bool get _tertiaryEnabled => _tertiaryButtonEnabled(widget);
 
   void handleMouseEnter(PointerEnterEvent event) {
     _hovering = true;
@@ -1409,6 +1505,9 @@ class _InkResponseState extends State<_InkResponseStateWidget>
                   onSecondaryTapUp: _secondaryEnabled ? handleSecondaryTapUp : null,
                   onSecondaryTap: _secondaryEnabled ? handleSecondaryTap : null,
                   onSecondaryTapCancel: _secondaryEnabled ? handleSecondaryTapCancel : null,
+                  onTertiaryTapDown: _tertiaryEnabled ? handleTertiaryTapDown : null,
+                  onTertiaryTapUp: _tertiaryEnabled ? handleTertiaryTapUp : null,
+                  onTertiaryTapCancel: _tertiaryEnabled ? handleTertiaryTapCancel : null,
                   behavior: HitTestBehavior.opaque,
                   excludeFromSemantics: true,
                   child: widget.child,
@@ -1458,10 +1557,36 @@ class _InkResponseState extends State<_InkResponseStateWidget>
 /// [Material] itself, below the ink.
 ///
 /// If this is not possible for some reason, e.g. because you are using an
-/// opaque [CustomPaint] widget, alternatively consider using a second
-/// [Material] above the opaque widget but below the [InkWell] (as an
-/// ancestor to the ink well). The [MaterialType.transparency] material
-/// kind can be used for this purpose.
+/// opaque [CustomPaint] widget, alternatively consider using a second,
+/// transparent [Material] (see [MaterialType.transparency]) that paints on top
+/// of the opaque widget, and make the [InkWell] a descendant of that
+/// [Material] in the widget tree. The ink effects are then painted on the
+/// second [Material], over the opaque widget.
+///
+/// For the second [Material] to paint on top of the opaque widget, it must
+/// either be a descendant of the opaque widget (for example, the child of a
+/// [DecoratedBox], or of a [CustomPaint] that only uses
+/// [CustomPaint.painter]), or come after the opaque widget in a [Stack]. A
+/// [Stack] also works for opaque widgets that don't take a child:
+///
+/// ```dart
+/// Stack(
+///   children: <Widget>[
+///     const MyOpaqueGraphic(),
+///     Positioned.fill(
+///       child: Material(
+///         type: MaterialType.transparency,
+///         child: InkWell(onTap: () { /* ... */ }),
+///       ),
+///     ),
+///   ],
+/// )
+/// ```
+///
+/// Wrapping both the opaque widget and the [InkWell] in the same [Material],
+/// as in `Material(child: InkWell(child: MyOpaqueGraphic()))`, doesn't help,
+/// because a [Material] paints its ink effects before it paints its
+/// descendants.
 ///
 /// ### InkWell isn't clipping properly
 ///
@@ -1524,6 +1649,9 @@ class InkWell extends InkResponse {
     super.onSecondaryTapUp,
     super.onSecondaryTapDown,
     super.onSecondaryTapCancel,
+    super.onTertiaryTapUp,
+    super.onTertiaryTapDown,
+    super.onTertiaryTapCancel,
     super.onHighlightChanged,
     super.onHover,
     super.mouseCursor,

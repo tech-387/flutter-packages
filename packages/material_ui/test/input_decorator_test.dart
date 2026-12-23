@@ -8,6 +8,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -1747,7 +1748,7 @@ void main() {
           )
           ..restore(),
       );
-    }, skip: isBrowser); // https://github.com/flutter/flutter/issues/55317
+    });
 
     testWidgets('rounded OutlineInputBorder with zero padding just wraps the label', (
       WidgetTester tester,
@@ -1786,7 +1787,47 @@ void main() {
           )
           ..restore(),
       );
-    }, skip: isBrowser); // https://github.com/flutter/flutter/issues/55317
+    });
+
+    testWidgets('OutlineInputBorder with floating label draws rounded corners during animation', (
+      WidgetTester tester,
+    ) async {
+      // Regression test for OutlineInputBorder appearing straight instead of
+      // rounded during the floating label animation.
+      const borderRadius = 20.0;
+      const labelText = 'Label';
+
+      await tester.pumpWidget(
+        buildInputDecorator(
+          isFocused: true,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: const Color(0xFF00FF00),
+            labelText: labelText,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(borderRadius)),
+          ),
+        ),
+      );
+
+      expect(find.text(labelText), findsOneWidget);
+      expect(findBorderPainter(), findsOneWidget);
+      // Verify fill via paintInterior (drawRRect), then stroke path (outline with label gap).
+      const inputDecoratorWidth = 800.0;
+      const inputDecoratorHeight = 56.0;
+      expect(
+        findBorderPainter(),
+        paints
+          ..save()
+          ..rrect(
+            style: PaintingStyle.fill,
+            color: const Color(0xFF00FF00),
+            rrect: BorderRadius.circular(borderRadius)
+                .toRRect(const Rect.fromLTWH(0, 0, inputDecoratorWidth, inputDecoratorHeight)),
+          )
+          ..path(style: PaintingStyle.stroke)
+          ..restore(),
+      );
+    });
 
     testWidgets('OutlineInputBorder with BorderRadius.zero should draw a rectangular border', (
       WidgetTester tester,
@@ -1850,7 +1891,7 @@ void main() {
           )
           ..restore(),
       );
-    }, skip: isBrowser); // https://github.com/flutter/flutter/issues/55317
+    });
 
     testWidgets('InputDecorator OutlineInputBorder fillColor is clipped by border', (
       WidgetTester tester,
@@ -2094,6 +2135,168 @@ void main() {
         ),
       );
     });
+
+    // Regression test for https://github.com/flutter/flutter/issues/153387.
+    test(
+      'OutlineInputBorder resumes the top left arc when the gap ends inside the corner radius',
+      () {
+        const canvasRect = Rect.fromLTWH(0, 0, 200, 56);
+        const border = OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(20.0)));
+
+        // With the default gapPadding of 4.0, the gap starts at 4.0 - 4.0 = 0.0 and
+        // its extent is (4.0 + 4.0 * 2) * 0.5 = 6.0, so the gap ends at x = 6.0,
+        // which is inside the 20.0 top left corner radius.
+        Path? borderPath;
+        expect(
+          (Canvas canvas) => border.paint(
+            canvas,
+            canvasRect,
+            gapStart: 4.0,
+            gapExtent: 4.0,
+            gapPercentage: 0.5,
+            textDirection: TextDirection.ltr,
+          ),
+          paints..something((Symbol methodName, List<dynamic> arguments) {
+            if (methodName != #drawPath) {
+              return false;
+            }
+            borderPath = arguments[0] as Path;
+            return true;
+          }),
+        );
+
+        // Sample points along the stroked path.
+        final samples = <Offset>[
+          for (final PathMetric metric in borderPath!.computeMetrics())
+            for (double d = 0.0; d <= metric.length; d += 0.25)
+              metric.getTangentForOffset(d)!.position,
+        ];
+        bool isOnBorder(Offset point) => samples.any((Offset s) => (s - point).distance < 0.5);
+
+        // The default 1.0 wide border is drawn inside the rect, so the stroke
+        // center is a rounded rect deflated by 0.5 with a corner radius of 19.5.
+        const cornerCenter = Offset(20.0, 20.0);
+        const strokeRadius = 19.5;
+        Offset pointOnTopLeftArc(double degrees) =>
+            cornerCenter + Offset.fromDirection(degrees * math.pi / 180.0, strokeRadius);
+
+        // The gap ends at about 226 degrees on the top left arc. The part of the
+        // arc after the gap end must be drawn.
+        expect(isOnBorder(pointOnTopLeftArc(240.0)), isTrue);
+        expect(isOnBorder(pointOnTopLeftArc(255.0)), isTrue);
+        expect(isOnBorder(pointOnTopLeftArc(270.0)), isTrue);
+        // The part of the arc inside the gap must not be drawn.
+        expect(isOnBorder(pointOnTopLeftArc(200.0)), isFalse);
+        // The top border must not be a straight line starting at the gap end.
+        expect(isOnBorder(const Offset(12.0, 0.5)), isFalse);
+        // The rest of the top border is still drawn.
+        expect(isOnBorder(const Offset(100.0, 0.5)), isTrue);
+      },
+    );
+
+    // Regression test for https://github.com/flutter/flutter/issues/197397.
+    test(
+      'OutlineInputBorder draws the top right arc when the gap starts inside the corner radius',
+      () {
+        const canvasRect = Rect.fromLTWH(0, 0, 200, 56);
+        const roundedBorder = OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(50.0)),
+        );
+        const strokeRadius = 27.5;
+        const trCornerCenter = Offset(172.0, 28.0);
+        Offset pointOnTopRightArc(double degrees) =>
+            trCornerCenter + Offset.fromDirection(degrees * math.pi / 180.0, strokeRadius);
+
+        List<Offset> sampleBorderPath({
+          required OutlineInputBorder border,
+          required double gapStart,
+        }) {
+          Path? borderPath;
+          expect(
+            (Canvas canvas) => border.paint(
+              canvas,
+              canvasRect,
+              gapStart: gapStart,
+              gapExtent: 60.0,
+              gapPercentage: 0.1,
+              textDirection: TextDirection.rtl,
+            ),
+            paints..something((Symbol methodName, List<dynamic> arguments) {
+              if (methodName != #drawPath) {
+                return false;
+              }
+              borderPath = arguments[0] as Path;
+              return true;
+            }),
+          );
+          return <Offset>[
+            for (final PathMetric metric in borderPath!.computeMetrics())
+              for (double d = 0.0; d <= metric.length; d += 0.25)
+                metric.getTangentForOffset(d)!.position,
+          ];
+        }
+
+        // The border has height 56 and 1.0 stroke width, so center has height
+        // 55.0 and scaled corner radius 27.5. The top-right corner arc spans
+        // x from 172.0 (199.5 - 27.5) to 199.5, centered at (172.0, 28.0).
+        // With gapStart = 188.0, gapPadding = 4.0, gapExtent = 60.0, and
+        // gapPercentage = 0.1:
+        //   extent = (60.0 + 8.0) * 0.1 = 6.8
+        //   start  = 188.0 + 4.0 - 6.8 = 185.2
+        //   gapEnd = 192.0
+        // Both start (185.2) and gapEnd (192.0) lie inside the top-right corner.
+        final List<Offset> rtlSamples = sampleBorderPath(border: roundedBorder, gapStart: 188.0);
+        bool isOnRtlBorder(Offset point) =>
+            rtlSamples.any((Offset s) => (s - point).distance < 0.5);
+
+        // start = 185.2 is at ~297.5 degrees; gapEnd = 192.0 is at ~315.1 degrees.
+        // The top-right arc before the gap must be drawn.
+        expect(isOnRtlBorder(pointOnTopRightArc(275.0)), isTrue);
+        expect(isOnRtlBorder(pointOnTopRightArc(290.0)), isTrue);
+        // The part of the arc inside the gap must not be drawn.
+        expect(isOnRtlBorder(pointOnTopRightArc(307.0)), isFalse);
+        // The top-right arc after the gap must be drawn.
+        expect(isOnRtlBorder(pointOnTopRightArc(330.0)), isTrue);
+        expect(isOnRtlBorder(pointOnTopRightArc(350.0)), isTrue);
+        // The top border must not continue as a straight horizontal line into the corner.
+        expect(isOnRtlBorder(const Offset(180.0, 0.5)), isFalse);
+        // The straight portion of the top border is still drawn.
+        expect(isOnRtlBorder(const Offset(100.0, 0.5)), isTrue);
+
+        // When start is inside the top-right corner and gapEnd >= outerWidth:
+        // With gapStart = 198.0: start = 195.2 (~325.6 degrees), gapEnd = 202.0.
+        final List<Offset> pastEdgeSamples = sampleBorderPath(
+          border: roundedBorder,
+          gapStart: 198.0,
+        );
+        bool isOnPastEdgeBorder(Offset point) =>
+            pastEdgeSamples.any((Offset s) => (s - point).distance < 0.5);
+
+        // The top-right arc before the gap must be drawn.
+        expect(isOnPastEdgeBorder(pointOnTopRightArc(275.0)), isTrue);
+        expect(isOnPastEdgeBorder(pointOnTopRightArc(310.0)), isTrue);
+        // The remainder of the arc past start is inside the gap and must not be drawn.
+        expect(isOnPastEdgeBorder(pointOnTopRightArc(340.0)), isFalse);
+        expect(isOnPastEdgeBorder(pointOnTopRightArc(355.0)), isFalse);
+        // The top border must not continue as a straight horizontal line into the corner.
+        expect(isOnPastEdgeBorder(const Offset(180.0, 0.5)), isFalse);
+        // The straight portion of the top border is still drawn.
+        expect(isOnPastEdgeBorder(const Offset(100.0, 0.5)), isTrue);
+
+        // When trRadius is Radius.zero and start >= outerWidth (start = 202.2),
+        // the guard avoids drawing a degenerate zero-radius arc.
+        const zeroTopRightBorder = OutlineInputBorder(borderRadius: BorderRadius.zero);
+        final List<Offset> zeroRadiusSamples = sampleBorderPath(
+          border: zeroTopRightBorder,
+          gapStart: 205.0,
+        );
+        bool isOnZeroRadiusBorder(Offset point) =>
+            zeroRadiusSamples.any((Offset s) => (s - point).distance < 0.5);
+
+        expect(isOnZeroRadiusBorder(const Offset(100.0, 0.5)), isTrue);
+        expect(isOnZeroRadiusBorder(const Offset(199.5, 0.5)), isTrue);
+      },
+    );
 
     // Regression test for https://github.com/flutter/flutter/issues/82321.
     // Regression test for https://github.com/flutter/flutter/issues/150109.
@@ -3217,7 +3420,7 @@ void main() {
           return true;
         }),
       );
-    }, skip: isBrowser); // TODO(yjbanov): https://github.com/flutter/flutter/issues/44020
+    });
 
     testWidgets('InputDecorator floating label Y coordinate', (WidgetTester tester) async {
       // Regression test for https://github.com/flutter/flutter/issues/54028
@@ -9189,6 +9392,91 @@ void main() {
     expect(getContainerRect(tester).height, defaultContainerHeight);
   });
 
+  group('Min intrinsic height matches the laid out height', () {
+    // Regression tests for https://github.com/flutter/flutter/issues/190536.
+    const decorations = <String, InputDecoration>{
+      'isDense and isCollapsed': InputDecoration(
+        isDense: true,
+        isCollapsed: true,
+        contentPadding: EdgeInsets.zero,
+        border: InputBorder.none,
+        hintText: hintText,
+      ),
+      'isDense with zero content padding': InputDecoration(
+        isDense: true,
+        contentPadding: EdgeInsets.zero,
+        hintText: hintText,
+      ),
+      'isCollapsed': InputDecoration(isCollapsed: true, hintText: hintText),
+      'InputDecoration.collapsed': InputDecoration.collapsed(hintText: hintText),
+    };
+
+    const visualDensities = <String, VisualDensity>{
+      'standard': VisualDensity.standard,
+      'compact': VisualDensity.compact,
+    };
+
+    for (final MapEntry<String, VisualDensity> density in visualDensities.entries) {
+      for (final MapEntry<String, InputDecoration> entry in decorations.entries) {
+        testWidgets('${entry.key} with ${density.key} visual density', (WidgetTester tester) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(visualDensity: density.value),
+              home: Material(
+                child: Center(
+                  child: SizedBox(width: 200.0, child: TextField(decoration: entry.value)),
+                ),
+              ),
+            ),
+          );
+
+          final RenderBox decorator = tester.renderObject(find.byType(InputDecorator));
+          expect(decorator.getMinIntrinsicHeight(200.0), decorator.size.height);
+          expect(decorator.getMaxIntrinsicHeight(200.0), decorator.size.height);
+        });
+      }
+    }
+
+    testWidgets('IntrinsicHeight does not overflow with a dense collapsed TextField', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(visualDensity: VisualDensity.compact),
+          home: const Scaffold(
+            body: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text('Text'),
+                        TextField(
+                          decoration: InputDecoration(
+                            isDense: true,
+                            isCollapsed: true,
+                            contentPadding: EdgeInsets.zero,
+                            border: InputBorder.none,
+                            hintText: hintText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text('Right text'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('Intrinsic width', () {
     const EdgeInsetsGeometry padding = EdgeInsetsDirectional.only(end: 24, start: 12);
 
@@ -11729,7 +12017,7 @@ void main() {
       //   12 - help/error/counter text (font size 12dps)
       //
       // When the label is not floating, it's vertically centered in the space
-      // above the subtext:
+      // above the supportingText:
       //
       //   20 - top padding
       //   16 - label (font size 16dps)
@@ -11788,14 +12076,14 @@ void main() {
       //   12 - help/error/counter text (font size 12dps)
       //
       // When the label is not floating, it's vertically centered in the space
-      // above the subtext:
+      // above the supportingText:
       //
       //   16 - top padding
       //   16 - label (font size 16dps)
       //   16 - bottom padding (empty input text still appears here)
       //    8 - below the border padding
       //   12 - help/error/counter text (font size 12dps)
-      // The layout of the error/helper/counter subtext doesn't change for dense layout.
+      // The layout of the error/helper/counter supportingText doesn't change for dense layout.
       await tester.pumpWidget(
         buildInputDecoratorM2(
           // isEmpty: false (default)
@@ -15056,7 +15344,7 @@ void main() {
           )
           ..restore(),
       );
-    }, skip: isBrowser); // https://github.com/flutter/flutter/issues/55317
+    });
 
     testWidgets('rounded OutlineInputBorder with zero padding just wraps the label', (
       WidgetTester tester,
@@ -15101,7 +15389,7 @@ void main() {
           )
           ..restore(),
       );
-    }, skip: isBrowser); // https://github.com/flutter/flutter/issues/55317
+    });
 
     testWidgets('OutlineInputBorder with BorderRadius.zero should draw a rectangular border', (
       WidgetTester tester,
@@ -15172,7 +15460,7 @@ void main() {
           )
           ..restore(),
       );
-    }, skip: isBrowser); // https://github.com/flutter/flutter/issues/55317
+    });
 
     testWidgets('uses alphabetic baseline for CJK layout', (WidgetTester tester) async {
       await tester.binding.setLocale('zh', 'CN');
@@ -15329,7 +15617,7 @@ void main() {
           return true;
         }),
       );
-    }, skip: isBrowser); // TODO(yjbanov): https://github.com/flutter/flutter/issues/44020
+    });
 
     testWidgets('textAlignVertical can be updated', (WidgetTester tester) async {
       // Regression test for https://github.com/flutter/flutter/issues/56933
@@ -15763,4 +16051,400 @@ void main() {
     );
     expect(tester.getSize(find.byType(InputDecorator)), Size.zero);
   });
+
+  testWidgets('supportingTextPadding defined in InputDecoration is used for supporting text', (
+    WidgetTester tester,
+  ) async {
+    const customPaddingStart = 32.0;
+    const customPaddingEnd = 24.0;
+    const customPaddingTop = 16.0;
+    const customPaddingBottom = 12.0;
+    const inputWidth = 300.0;
+    const errorText = 'error';
+    const helperText = 'helper';
+    const counterText = 'counter';
+
+    Future<void> buildDecorator({
+      required TextDirection direction,
+      EdgeInsetsGeometry? supportingTextPadding,
+      String? errorText,
+      String? helperText,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(useMaterial3: true),
+          home: Scaffold(
+            body: Directionality(
+              textDirection: direction,
+              child: SizedBox(
+                width: inputWidth,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    filled: true,
+                    errorText: errorText,
+                    helperText: helperText,
+                    counterText: counterText,
+                    supportingTextPadding: supportingTextPadding,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final Finder errorFinder = find.text(errorText);
+    final Finder helperFinder = find.text(helperText);
+    final Finder counterFinder = find.text(counterText);
+
+    const inputGap = 4.0; // _kInputExtraPadding in Material 3 filled field.
+
+    // Calculate default vertical bounds first to ensure new vertical padding shifts correctly.
+    await buildDecorator(direction: TextDirection.ltr, errorText: errorText);
+    final double defaultErrorDy = tester.getTopLeft(errorFinder).dy;
+    final double defaultTotalHeight = tester.getSize(find.byType(InputDecorator)).height;
+
+    // LTR with custom supportingTextPadding (error).
+    await buildDecorator(
+      direction: TextDirection.ltr,
+      errorText: errorText,
+      supportingTextPadding: const EdgeInsetsDirectional.only(
+        start: customPaddingStart,
+        end: customPaddingEnd,
+        top: customPaddingTop,
+        bottom: customPaddingBottom,
+      ),
+    );
+    expect(tester.getTopLeft(errorFinder).dx, customPaddingStart + inputGap);
+    expect(tester.getTopRight(counterFinder).dx, inputWidth - customPaddingEnd - inputGap);
+
+    // Verify vertical padding shift.
+    final double customErrorDy = tester.getTopLeft(errorFinder).dy;
+    final double customTotalHeight = tester.getSize(find.byType(InputDecorator)).height;
+    expect(customErrorDy > defaultErrorDy, true);
+    expect(customTotalHeight > defaultTotalHeight, true);
+
+    // RTL with custom supportingTextPadding (error).
+    await buildDecorator(
+      direction: TextDirection.rtl,
+      errorText: errorText,
+      supportingTextPadding: const EdgeInsetsDirectional.only(
+        start: customPaddingStart,
+        end: customPaddingEnd,
+      ),
+    );
+    // In RTL, "start" is from the right, so errorText is placed on the right.
+    expect(tester.getTopRight(errorFinder).dx, inputWidth - customPaddingStart - inputGap);
+    // In RTL, "end" is from the left, so counterText is placed on the left.
+    expect(tester.getTopLeft(counterFinder).dx, customPaddingEnd + inputGap);
+
+    // LTR with custom supportingTextPadding (helper).
+    await buildDecorator(
+      direction: TextDirection.ltr,
+      helperText: helperText,
+      supportingTextPadding: const EdgeInsetsDirectional.only(
+        start: customPaddingStart,
+        end: customPaddingEnd,
+      ),
+    );
+    expect(tester.getTopLeft(helperFinder).dx, customPaddingStart + inputGap);
+    expect(tester.getTopRight(counterFinder).dx, inputWidth - customPaddingEnd - inputGap);
+
+    // RTL with custom supportingTextPadding (helper).
+    await buildDecorator(
+      direction: TextDirection.rtl,
+      helperText: helperText,
+      supportingTextPadding: const EdgeInsetsDirectional.only(
+        start: customPaddingStart,
+        end: customPaddingEnd,
+      ),
+    );
+    expect(tester.getTopRight(helperFinder).dx, inputWidth - customPaddingStart - inputGap);
+    expect(tester.getTopLeft(counterFinder).dx, customPaddingEnd + inputGap);
+  });
+
+  testWidgets('supportingTextPadding defined in InputDecorationTheme is used for supporting text', (
+    WidgetTester tester,
+  ) async {
+    const themePaddingStart = 40.0;
+    const themePaddingEnd = 20.0;
+    const inputWidth = 300.0;
+    const errorText = 'error';
+    const helperText = 'helper';
+    const counterText = 'counter';
+
+    Future<void> buildDecorator({
+      required TextDirection direction,
+      String? errorText,
+      String? helperText,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            inputDecorationTheme: const InputDecorationThemeData(
+              supportingTextPadding: EdgeInsetsDirectional.only(
+                start: themePaddingStart,
+                end: themePaddingEnd,
+              ),
+            ),
+          ),
+          home: Scaffold(
+            body: Directionality(
+              textDirection: direction,
+              child: SizedBox(
+                width: inputWidth,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    filled: true,
+                    errorText: errorText,
+                    helperText: helperText,
+                    counterText: counterText,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final Finder errorFinder = find.text(errorText);
+    final Finder helperFinder = find.text(helperText);
+    final Finder counterFinder = find.text(counterText);
+    const inputGap = 4.0;
+
+    // LTR with theme supportingTextPadding (error).
+    await buildDecorator(direction: TextDirection.ltr, errorText: errorText);
+    expect(tester.getTopLeft(errorFinder).dx, themePaddingStart + inputGap);
+    expect(tester.getTopRight(counterFinder).dx, inputWidth - themePaddingEnd - inputGap);
+
+    // RTL with theme supportingTextPadding (error).
+    await buildDecorator(direction: TextDirection.rtl, errorText: errorText);
+    // In RTL, "start" is from the right, "end" is from the left.
+    expect(tester.getTopRight(errorFinder).dx, inputWidth - themePaddingStart - inputGap);
+    expect(tester.getTopLeft(counterFinder).dx, themePaddingEnd + inputGap);
+
+    // LTR with theme supportingTextPadding (helper).
+    await buildDecorator(direction: TextDirection.ltr, helperText: helperText);
+    expect(tester.getTopLeft(helperFinder).dx, themePaddingStart + inputGap);
+    expect(tester.getTopRight(counterFinder).dx, inputWidth - themePaddingEnd - inputGap);
+
+    // RTL with theme supportingTextPadding (helper).
+    await buildDecorator(direction: TextDirection.rtl, helperText: helperText);
+    expect(tester.getTopRight(helperFinder).dx, inputWidth - themePaddingStart - inputGap);
+    expect(tester.getTopLeft(counterFinder).dx, themePaddingEnd + inputGap);
+  });
+
+  testWidgets(
+    'supportingTextPadding with an icon positions supporting text correctly in LTR and RTL',
+    (WidgetTester tester) async {
+      const customPaddingStart = 32.0;
+      const customPaddingEnd = 24.0;
+      const inputWidth = 300.0;
+      const errorText = 'error';
+      const counterText = 'counter';
+
+      Future<void> buildDecorator({required TextDirection direction, bool withIcon = false}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            home: Scaffold(
+              body: Directionality(
+                textDirection: direction,
+                child: SizedBox(
+                  width: inputWidth,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      filled: true,
+                      icon: withIcon ? const SizedBox(width: 24, height: 24) : null,
+                      errorText: errorText,
+                      counterText: counterText,
+                      supportingTextPadding: const EdgeInsetsDirectional.only(
+                        start: customPaddingStart,
+                        end: customPaddingEnd,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final Finder errorFinder = find.text(errorText);
+      final Finder counterFinder = find.text(counterText);
+
+      // Measure baseline start/end offsets without icon in LTR.
+      await buildDecorator(direction: TextDirection.ltr);
+      final double ltrStartWithoutIcon = tester.getTopLeft(errorFinder).dx;
+      final double ltrEndWithoutIcon = tester.getTopRight(counterFinder).dx;
+
+      // With icon in LTR: start offset increases by _boxSize(icon).width; end is unaffected.
+      await buildDecorator(direction: TextDirection.ltr, withIcon: true);
+      final double ltrStartWithIcon = tester.getTopLeft(errorFinder).dx;
+      final double ltrEndWithIcon = tester.getTopRight(counterFinder).dx;
+      // The delta is the actual _boxSize(icon).width added by the layout.
+      final double iconBoxWidth = ltrStartWithIcon - ltrStartWithoutIcon;
+      expect(iconBoxWidth, greaterThan(0)); // Icon shifts start offset right in LTR.
+      expect(ltrEndWithIcon, ltrEndWithoutIcon); // End (counter) is unaffected by icon.
+
+      // Measure baseline start/end offsets without icon in RTL.
+      await buildDecorator(direction: TextDirection.rtl);
+      final double rtlStartWithoutIcon = tester.getTopRight(errorFinder).dx;
+      final double rtlEndWithoutIcon = tester.getTopLeft(counterFinder).dx;
+
+      // With icon in RTL: start offset decreases by _boxSize(icon).width; end is unaffected.
+      await buildDecorator(direction: TextDirection.rtl, withIcon: true);
+      final double rtlStartWithIcon = tester.getTopRight(errorFinder).dx;
+      final double rtlEndWithIcon = tester.getTopLeft(counterFinder).dx;
+      // In RTL the icon is on the right, so it reduces the start offset from the right.
+      expect(rtlStartWithoutIcon - rtlStartWithIcon, iconBoxWidth);
+      expect(rtlEndWithIcon, rtlEndWithoutIcon); // End (counter) is unaffected by icon.
+    },
+  );
+
+  testWidgets('supportingTextPadding in Material 2 (the 8.0 gap)', (WidgetTester tester) async {
+    const errorText = 'error';
+    const helperText = 'helper';
+
+    Future<void> buildDecorator({
+      EdgeInsetsGeometry? supportingTextPadding,
+      String? errorText,
+      String? helperText,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(useMaterial3: false),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 300.0,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    filled: true,
+                    errorText: errorText,
+                    helperText: helperText,
+                    supportingTextPadding: supportingTextPadding,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final Finder helperFinder = find.text(helperText);
+    final Finder errorFinder = find.text(errorText);
+
+    // Default Material 2 behavior: gap between container bottom and helper text is 8.0.
+    await buildDecorator(helperText: helperText);
+    final double defaultHelperContainerBottom = getBorderBottom(tester);
+    final double defaultHelperTop = tester.getTopLeft(helperFinder).dy;
+    expect(defaultHelperTop - defaultHelperContainerBottom, 8.0);
+
+    // Default Material 2 behavior: gap between container bottom and error text is 8.0.
+    await buildDecorator(errorText: errorText);
+    final double defaultErrorContainerBottom = getBorderBottom(tester);
+    final double defaultErrorTop = tester.getTopLeft(errorFinder).dy;
+    expect(defaultErrorTop - defaultErrorContainerBottom, 8.0);
+
+    // Custom supportingTextPadding with explicit top overrides the 8.0 gap.
+    const customTopPadding = 16.0;
+    await buildDecorator(
+      helperText: helperText,
+      supportingTextPadding: const EdgeInsetsDirectional.only(top: customTopPadding),
+    );
+    final double customTopContainerBottom = getBorderBottom(tester);
+    final double customTopHelperTop = tester.getTopLeft(helperFinder).dy;
+    expect(customTopHelperTop - customTopContainerBottom, customTopPadding);
+
+    // Custom supportingTextPadding with only horizontal padding removes the 8.0 gap (top defaults to 0.0).
+    await buildDecorator(
+      helperText: helperText,
+      supportingTextPadding: const EdgeInsetsDirectional.only(start: 24.0),
+    );
+    final double horizontalOnlyContainerBottom = getBorderBottom(tester);
+    final double horizontalOnlyHelperTop = tester.getTopLeft(helperFinder).dy;
+    expect(horizontalOnlyHelperTop - horizontalOnlyContainerBottom, 0.0);
+  });
+
+  testWidgets('InputDecorator respects individual text directions for label and hint', (
+    WidgetTester tester,
+  ) async {
+    const hintText = 'Hint Text';
+    const labelText = 'Label Text';
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  hintText: hintText,
+                  labelText: labelText,
+                  labelTextDirection: TextDirection.rtl,
+                  hintTextDirection: TextDirection.rtl,
+                ),
+                isEmpty: true,
+                child: SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final Text hint = tester.widget<Text>(find.text(hintText));
+    expect(hint.textDirection, TextDirection.rtl);
+
+    final Text label = tester.widget<Text>(find.text(labelText));
+    expect(label.textDirection, TextDirection.rtl);
+  });
+
+  // Regression test for https://github.com/flutter/flutter/issues/145324.
+  for (final TextDirection textDirection in TextDirection.values) {
+    testWidgets('Floating label hit test matches its painted position ($textDirection)', (
+      WidgetTester tester,
+    ) async {
+      var tapCount = 0;
+      await tester.pumpWidget(
+        buildInputDecorator(
+          textDirection: textDirection,
+          decoration: InputDecoration(
+            border: const OutlineInputBorder(),
+            label: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => tapCount++,
+              child: const SizedBox(width: 100.0, height: 20.0),
+            ),
+          ),
+        ),
+      );
+
+      // The label floats (isEmpty is false), so it is painted scaled and moved up
+      // onto the border, above its layout position.
+      final Rect labelRect = tester.getRect(find.byType(GestureDetector));
+      expect(labelRect.width, 75.0);
+
+      // Taps at the painted label hit the label.
+      await tester.tapAt(labelRect.center);
+      await tester.tapAt(labelRect.bottomLeft + const Offset(1.0, -1.0));
+      expect(tapCount, 2);
+
+      // A tap below the painted label, inside its layout position, misses the label.
+      await tester.tapAt(labelRect.bottomCenter + const Offset(0.0, 10.0));
+      expect(tapCount, 2);
+    });
+  }
 }
