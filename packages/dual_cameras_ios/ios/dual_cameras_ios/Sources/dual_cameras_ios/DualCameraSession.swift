@@ -138,7 +138,11 @@ final class DualCameraSession: NSObject {
   /// Turns the microphone on, unless it is. It stays on with the cameras, so a clip has sound from
   /// its first picture on.
   private func openMicrophone() throws {
-    if !microphone.inputs.isEmpty { return }
+    if !microphone.inputs.isEmpty {
+      // iOS does not always give it back after something else took it.
+      if !microphone.isRunning { microphone.startRunning() }
+      return
+    }
     guard let device = AVCaptureDevice.default(for: .audio) else {
       throw cameraError("The phone has no microphone")
     }
